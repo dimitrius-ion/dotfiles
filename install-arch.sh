@@ -22,7 +22,7 @@ ESP=${DISK}p1
 LUKS=${DISK}p2
 MAPPER=root
 SUBVOLS=(@arch @arch-home @arch-log @arch-pkg @arch-snapshots)
-PACKAGES=(base linux linux-lts linux-firmware amd-ucode btrfs-progs efibootmgr
+PACKAGES=(base linux-zen linux-lts linux-firmware amd-ucode btrfs-progs efibootmgr
           networkmanager iwd sudo fish git openssh terminus-font neovim)
 MOUNT_OPTS=noatime,compress=zstd:3
 
@@ -165,13 +165,13 @@ step "9. Build the kernel images (UKIs)" \
 "Switches the initramfs to systemd's hooks (sd-encrypt asks for the LUKS passphrase at
 boot, and later allows TPM unlock), writes the kernel command line (unlock $LUKS, root
 on @arch), and builds one self-contained .efi per kernel on the EFI partition:
-  /efi/EFI/Linux/arch-linux.efi and arch-linux-lts.efi
+  /efi/EFI/Linux/arch-linux-zen.efi and arch-linux-lts.efi
 The old system's omarchy_*.efi files next to them are left alone."
 cat > /mnt/root/kernel.sh <<EOF
 set -euo pipefail
 sed -i 's/^HOOKS=.*/HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)/' /etc/mkinitcpio.conf
 echo "rd.luks.name=$LUKS_UUID=root root=/dev/mapper/root rootflags=subvol=@arch rw" > /etc/kernel/cmdline
-for k in linux linux-lts; do
+for k in linux-zen linux-lts; do
   printf 'ALL_kver="/boot/vmlinuz-%s"\nPRESETS=(%s)\ndefault_uki="/efi/EFI/Linux/arch-%s.efi"\n' "\$k" "'default'" "\$k" > /etc/mkinitcpio.d/\$k.preset
 done
 rm -f /boot/initramfs-*.img
@@ -179,16 +179,16 @@ mkdir -p /efi/EFI/Linux
 mkinitcpio -P
 EOF
 arch-chroot /mnt bash /root/kernel.sh
-for k in linux linux-lts; do [ -s "/mnt/efi/EFI/Linux/arch-$k.efi" ] || die "arch-$k.efi was not built"; done
+for k in linux-zen linux-lts; do [ -s "/mnt/efi/EFI/Linux/arch-$k.efi" ] || die "arch-$k.efi was not built"; done
 ls -la /mnt/efi/EFI/Linux/ | sed 's/^/    /'
 ok "UKIs built"
 
 # --- 10. boot entries ------------------------------------------------------------------
 step "10. Add firmware boot entries" \
-"Tells the laptop's firmware about the two new kernel images. 'Arch' goes first in the
+"Tells the laptop's firmware about the two new kernel images. 'Arch zen' goes first in the
 boot order, so the laptop boots the new system by default. The old system stays in
 the F12 menu. No bootloader yet; limine comes at cutover."
-for entry in "Arch LTS:arch-linux-lts.efi" "Arch:arch-linux.efi"; do
+for entry in "Arch LTS:arch-linux-lts.efi" "Arch zen:arch-linux-zen.efi"; do
     label=${entry%%:*}; file=${entry#*:}
     if efibootmgr | grep -qP "^Boot[0-9A-F]{4}\*? ${label}\t"; then ok "entry '$label' already exists"
     else efibootmgr --create --disk "$DISK" --part 1 --label "$label" --loader "\\EFI\\Linux\\$file" >/dev/null; ok "added '$label'"; fi
