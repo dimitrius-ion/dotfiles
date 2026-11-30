@@ -15,6 +15,10 @@ if [ -z "${DOTFILES_DIR:-}" ] && [ -d "$HOME/.local/share/dotfiles/.git" ]; then
 fi
 DOTFILES_DIR="${DOTFILES_DIR:-$DEFAULT_DOTFILES_DIR}"
 
+# Under `curl … | bash`, stdin is the script itself, so every prompt reads from
+# the terminal instead (and so does the installer at the end).
+TTY=/dev/tty
+
 info() { printf "\033[0;34m[INFO]\033[0m %s\n" "$1"; }
 success() { printf "\033[0;32m[OK]\033[0m %s\n" "$1"; }
 warn() { printf "\033[0;33m[WARN]\033[0m %s\n" "$1"; }
@@ -35,14 +39,14 @@ if ! command -v git &> /dev/null; then
         info "Installing Xcode Command Line Tools..."
         xcode-select --install 2>/dev/null || true
         info "Press Enter after installation completes"
-        read -r
+        read -r < "$TTY"
     elif [ "$OS" = "Linux" ]; then
         if command -v apt-get &> /dev/null; then
             sudo apt-get update && sudo apt-get install -y git
         elif command -v dnf &> /dev/null; then
             sudo dnf install -y git
         elif command -v pacman &> /dev/null; then
-            sudo pacman -S --noconfirm git
+            sudo pacman -Syu --noconfirm --needed git
         fi
     fi
 fi
@@ -53,11 +57,11 @@ success "Git installed: $(git --version)"
 # =============================================================================
 echo ""
 if [ -z "$(git config --global user.name)" ]; then
-    read -p "Enter your Git name: " git_name
+    read -r -p "Enter your Git name: " git_name < "$TTY"
     git config --global user.name "$git_name"
 fi
 if [ -z "$(git config --global user.email)" ]; then
-    read -p "Enter your Git email: " git_email
+    read -r -p "Enter your Git email: " git_email < "$TTY"
     git config --global user.email "$git_email"
 fi
 success "Git identity: $(git config --global user.name) <$(git config --global user.email)>"
@@ -108,7 +112,7 @@ else
     fi
 
     echo ""
-    read -p "Press Enter after adding the key to GitHub..."
+    read -r -p "Press Enter after adding the key to GitHub..." < "$TTY"
 
     # Verify SSH after setup
     info "Testing GitHub SSH connection..."
@@ -145,10 +149,10 @@ fi
 # 5. Run dotfiles installer
 # =============================================================================
 echo ""
-read -p "Run dotfiles installer now? [Y/n] " -n 1 -r
+read -r -p "Run dotfiles installer now? [Y/n] " -n 1 < "$TTY"
 echo
 if [[ ! $REPLY =~ ^[Nn]$ ]]; then
-    ./env/install.sh
+    ./env/install.sh < "$TTY"
 fi
 
 echo ""
