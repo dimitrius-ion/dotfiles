@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Public repo guard: refuse to push commits whose messages or changes match the
+# private deny-list (env/.public-denylist), and run gitleaks on them if it's
+# installed. Enabled with: git config core.hooksPath .githooks
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+deny="$root/env/.public-denylist"
+zero=0000000000000000000000000000000000000000
+fail=0
+
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue                 # branch deletion
+    if [ "$remote_sha" = "$zero" ]; then range="$local_sha"  # new branch: everything
+    else range="$remote_sha..$local_sha"; fi
+
+    if [ -f "$deny" ]; then
+        pats=$(grep -vE '^\s*(#|$)' "$deny")
+        if hits=$(git log --format='%h %s%n%b' "$range" | grep -inE -f <(echo "$pats")); then
+            echo "pre-push: a commit message matches env/.public-denylist:" >&2
+            echo "$hits" | sed 's/^/  /' >&2; fail=1
+        fi
+        # added lines only, submodule pointer changes excluded
+        if hits=$(git log -p --format='commit %h' "$range" -- . ':!env' | grep -E '^(commit |\+[^+])' \
+                  | grep -iE -f <(echo "$pats") | grep -v '^commit '); then
+            echo "pre-push: a change matches env/.public-denylist:" >&2
+            echo "$hits" | sed 's/^/  /' >&2; fail=1
+        fi
+    else
+        echo "pre-push: env/.public-denylist not found (env not checked out?); deny-list check skipped" >&2
+    fi
+
+    if command -v gitleaks > /dev/null; then
+        gitleaks git --no-banner --log-opts="$range" "$root" >&2 || fail=1
+    fi
+done
+
+[ "$fail" -eq 0 ] || { echo "pre-push: push refused (bypass: git push --no-verify)" >&2; exit 1; }

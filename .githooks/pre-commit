@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Refuse a commit whose staged changes contain a secret (needs gitleaks).
+# Enabled by the installer: git config core.hooksPath .githooks
+command -v gitleaks > /dev/null || exit 0
+exec gitleaks git --pre-commit --staged --no-banner "$(git rev-parse --show-toplevel)"
