@@ -112,7 +112,7 @@ mount -o $MOUNT_OPTS,subvol=@arch-home      /dev/mapper/$MAPPER /mnt/home
 mount -o $MOUNT_OPTS,subvol=@arch-log       /dev/mapper/$MAPPER /mnt/var/log
 mount -o $MOUNT_OPTS,subvol=@arch-pkg       /dev/mapper/$MAPPER /mnt/var/cache/pacman/pkg
 mount -o $MOUNT_OPTS,subvol=@arch-snapshots /dev/mapper/$MAPPER /mnt/.snapshots
-mount "$ESP" /mnt/efi
+mount -o fmask=0077,dmask=0077 "$ESP" /mnt/efi   # root-only: bootctl warns about a world-readable random-seed
 findmnt -R /mnt -o TARGET,SOURCE | sed 's/^/    /'
 ok "mounted"
 
